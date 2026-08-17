@@ -13,6 +13,13 @@ npm install react-pptx-editor
 
 React 18.2+ or 19 is a peer dependency.
 
+The package is **ESM-only** — there is no CommonJS build. Any bundler used with
+React 18/19 handles ESM, and in Node it needs `"type": "module"` or a dynamic
+`import()`. The entry is also **safe to import under SSR**: nothing at module
+scope touches `window`, `document` or `DOMParser`, so importing it from a
+Next.js or Remix server render will not throw. The browser-only work is inside
+the calls that need it — see [Limitations](#limitations).
+
 ---
 
 ## Usage
@@ -85,10 +92,22 @@ Hooks: `useEditor`, `useEditorState`, `usePresentation`, `useSlides`,
 `useSelectedIds`, `useSelectedElements`, `useSingleSelection`, `useHistory`,
 `useZoom`, `useTool`, `useIsDirty`.
 
+`useKeyboardShortcuts(editor, options)` is exported for custom chrome. Pass
+`scope` — a ref to your editor's root element — if more than one editor can be
+on the page; without it the shortcuts are global, which is correct for a single
+editor. `<PresentationEditor />` passes its own root automatically.
+
+```tsx
+const rootRef = useRef<HTMLDivElement>(null);
+useKeyboardShortcuts(editor, { scope: rootRef });
+```
+
 ### Headless
 
-`createEditor()` has no React dependency and runs in Node — useful for
-server-side validation, batch edits or generating decks.
+`createEditor()` has no React dependency and runs in Node with no DOM at all —
+useful for server-side validation, batch edits or generating decks. There is a
+test suite (`tests/node.test.ts`) that runs in a DOM-free environment to keep it
+that way.
 
 ```ts
 import { createEditor, createTextElement } from 'react-pptx-editor';
@@ -140,6 +159,12 @@ const out = editor.serialize(true);
 | Arrows · `Shift`+arrows | nudge 1 · nudge 10 |
 | `Ctrl/⌘ ]` · `[` (+`Shift`) | forward · backward (front · back) |
 | `Ctrl/⌘ +` · `-` · `0` | zoom in · out · reset |
+
+Shortcuts and image paste are bound to `window`, because the canvas and the
+chrome around it are not focusable. With **two or more editors mounted**, only
+the one whose root last received a pointer or focus event responds — clicking
+outside all of them leaves none active. A single editor is always active, so
+nothing changes for the common case.
 
 ---
 
@@ -264,6 +289,11 @@ animations. The deck's own aspect ratio is preserved.
 **Export** writes text, shapes, images and slide backgrounds with position,
 size, rotation and opacity. Text formatting is per-element, matching the model.
 
+Both are browser APIs. `importPptx` needs `DOMParser` and throws a named error
+if none is available; `exportToPptx` decodes images through `<canvas>`, and in a
+DOM-less environment it reports each one through `onWarning` and writes the deck
+without them.
+
 ---
 
 ## Limitations
@@ -279,8 +309,10 @@ size, rotation and opacity. Text formatting is per-element, matching the model.
 - **No accessible keyboard path** for reaching an element without a pointer.
   Shortcuts work; discovery does not.
 - **No PNG or PDF export.**
-- **Browser only.** `createEditor()` and the model helpers run in Node, but the
-  components, PPTX import and PPTX export all require DOM APIs.
+- **The editing surface is browser-only.** `createEditor()`, the model helpers
+  and the whole package entry import and run in Node; rendering the components
+  and both PPTX directions require DOM APIs.
+- **ESM-only.** No CommonJS build is published.
 
 ### Known advisory
 
@@ -298,11 +330,15 @@ advisory covers all published `image-size` versions.
 ```bash
 npm install
 npm run dev          # playground at http://localhost:5173
-npm test             # 101 tests
+npm test             # 128 tests
 npm run typecheck
 npm run build        # playground bundle → dist-playground/
 npm run build:lib    # library bundle    → dist/
+npm run smoke        # import dist/index.js in Node — guards SSR safety
 ```
+
+CI runs all of the above plus `npm pack --dry-run` on Node 20 and 22. The
+toolchain needs Node 20.19+; the published package's own floor is Node 18.
 
 The playground under `src/playground/` consumes the editor source directly and
 is the primary manual test environment. The library lives under `src/editor/`,
