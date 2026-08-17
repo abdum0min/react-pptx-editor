@@ -85,7 +85,11 @@ export type {
   ReorderMode,
 } from './core/document';
 
-export { createHistory, History, type HistoryOptions } from './core/history';
+// `core/history`, `core/document`'s implementation, `geometry/*`,
+// `interactions/usePointerGesture`, `renderer/ElementView`,
+// `renderer/SelectionFrame` and `renderer/Guides` are intentionally NOT
+// exported. They are implementation detail and must stay free to change
+// without a major version bump.
 
 /* ── React bindings ─────────────────────────────────────────────────────── */
 export { EditorProvider, type EditorProviderProps } from './react/EditorProvider';
@@ -120,8 +124,8 @@ export { Presenter, type PresenterProps } from './ui/Presenter';
 export { SlideView, type SlideViewProps } from './renderer/SlideView';
 
 /* ── configuration ──────────────────────────────────────────────────────── */
-export { DEFAULT_LABELS, mergeLabels, type EditorLabels } from './ui/labels';
-export { DEFAULT_THEME as DEFAULT_EDITOR_THEME, resolveTheme, type EditorTheme } from './ui/theme';
+export { DEFAULT_LABELS, type EditorLabels } from './ui/labels';
+export { DEFAULT_THEME as DEFAULT_EDITOR_THEME, type EditorTheme } from './ui/theme';
 export type { AssetHandler, UploadedAsset } from './assets/assets';
 
 /* ── PPTX ───────────────────────────────────────────────────────────────── */

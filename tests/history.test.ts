@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { createHistory } from '../src/editor';
+// History is internal implementation, so it is not part of the public surface —
+// tested directly against its module.
+import { createHistory } from '../src/editor/core/history';
 
 interface Doc {
   n: number;
