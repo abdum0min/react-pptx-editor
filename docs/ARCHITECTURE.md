@@ -30,8 +30,19 @@ Soffia original.
 ```
 
 Dependencies point downward only. `model/` imports nothing;
-`core/` and `geometry/` import no React; `pptx/` sits to the side and is
-dynamically imported.
+`core/` and `geometry/` import no React.
+
+`pptx/` sits to the side. It is re-exported *statically* from `index.ts` — the
+lazy part is its two heavy dependencies, `pptxgenjs` and `jszip`, which are
+reached through `await import(...)` so a bundler splits them into chunks an app
+that never touches PPTX will not download.
+
+That distinction matters, because a static re-export means anything at the
+module scope of `pptx/` runs on plain `import 'react-pptx-editor'`. It held a
+module-scope `new DOMParser()`, which made the package throw
+`DOMParser is not defined` in Node and crash every SSR host. The parser is now
+built on first use, and `tests/node.test.ts` runs the whole entry in a DOM-free
+environment to keep it that way.
 
 ---
 
@@ -142,6 +153,42 @@ every frame.
 
 `ScaleContext` publishes the number the viewport already has. The gesture hook
 takes it as an argument.
+
+### Gesture teardown
+
+`usePointerGesture` attaches five `window` listeners and a rAF for the duration
+of a drag. Detaching them lived only in `finish()`, on pointerup — so unmounting
+mid-gesture (deleting the slide, changing route) leaked all five. The teardown
+is now also held in a ref and run from an unmount effect, which detaches without
+calling `onEnd`: that callback belongs to a component that no longer exists.
+
+---
+
+## Input scoping
+
+Shortcuts and image paste listen on `window`, not on the root element, because
+the canvas, the slide list and the chrome around them are not focusable and a
+key press over any of them has to reach the editor.
+
+Listening globally without scoping was the one place instance isolation still
+leaked: `createEditor()` gave every editor its own store, but with two on a page
+`Ctrl+Z` undid in both and a pasted image landed in both — the state was
+per-instance, the *input* was not.
+
+`interactions/scope.ts` keeps a refcounted registry of mounted editor roots and
+tracks which one last saw a `pointerdown` or `focusin`:
+
+| Mounted editors | Who responds |
+|---|---|
+| one | always that one — unchanged behaviour, no click required |
+| two or more | the last one interacted with; none, after a click outside all |
+
+Registration is deliberately independent of the `enabled` flag. An editor that
+is presenting has its shortcuts off but is still a scope — otherwise the other
+editor would see itself as the only one mounted and claim every key.
+
+`useKeyboardShortcuts` takes the root as an optional `scope` ref, so a host
+composing its own chrome opts in; omitted, the handler stays global.
 
 ---
 
@@ -255,7 +302,7 @@ Google Fonts — none of which a library may do to its host.
 
 ## Testing
 
-101 tests, no mocking of the editor itself.
+128 tests, no mocking of the editor itself.
 
 | File | Covers |
 |---|---|
@@ -264,9 +311,25 @@ Google Fonts — none of which a library may do to its host.
 | `editor.test.ts` | slides, elements, z-order, align/distribute, selection, clipboard, undo, instance isolation |
 | `geometry.test.ts` | snapping, rotation-aware resize and hit-testing, angle helpers |
 | `component.test.tsx` | mounting, toolbar wiring, shortcuts, two editors side by side |
+| `interactions.test.tsx` | keyboard and paste scoping across instances, gesture teardown on unmount |
+| `pptx.test.ts` | import against a real package, export, export → import round-trip |
+| `node.test.ts` | the entry and `createEditor()` in a DOM-free environment |
 
 Because `core/` and `geometry/` have no React dependency, most of this runs
 without mounting anything.
+
+`tests/fixtures/minimal-pptx.ts` assembles a valid `.pptx` part by part with
+JSZip rather than committing a binary, so the OOXML under test is readable in
+the diff. It carries the constructs the importer actually reads: slide size,
+theme colour scheme, placeholder geometry inherited from the layout, a styled
+run, a rotated text box, a themed autoshape and an embedded picture.
+
+Two environment limits are worth knowing. jsdom has no layout engine, so
+component tests stub `ResizeObserver` and cannot assert real pixel geometry —
+the rotation-aware resize and snapping maths are unit-tested directly instead.
+And jsdom cannot decode images, so the export tests cover text, shapes,
+backgrounds and geometry, with image handling asserted only through the
+`onWarning` path.
 
 ---
 
