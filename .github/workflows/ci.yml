@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The build toolchain (Vite 8, Vitest 4) requires Node 20.19+ / 22.12+,
+        # which is stricter than the `engines.node` floor the *published*
+        # package supports at runtime.
+        node-version: [20.x, 22.x]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build playground
+        run: npm run build
+
+      - name: Build library
+        run: npm run build:lib
+
+      # Guards the regression that made the published entry unimportable in
+      # Node: a module-scope `new DOMParser()` reachable from `dist/index.js`.
+      - name: Node import smoke test
+        run: npm run smoke
+
+      - name: Verify package contents
+        run: npm pack --dry-run
