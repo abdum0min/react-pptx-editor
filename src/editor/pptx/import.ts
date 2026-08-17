@@ -66,12 +66,35 @@ interface TextStyle {
 
 /* ── XML helpers ────────────────────────────────────────────────────────── */
 
-const parser = new DOMParser();
+/**
+ * Created on first use, never at module scope. `index.ts` re-exports this
+ * module statically, so a module-scope `new DOMParser()` made the whole package
+ * unimportable in Node and crashed every SSR host on `import`.
+ */
+let parser: DOMParser | null = null;
+
+function getParser(): DOMParser {
+  parser ??= new DOMParser();
+  return parser;
+}
+
+/**
+ * Fail loudly at the entry point rather than inside `parseXml`, whose `catch`
+ * would turn a missing DOM into a silently empty deck.
+ */
+function assertDomAvailable(): void {
+  if (typeof DOMParser === 'undefined') {
+    throw new Error(
+      'importPptx requires a DOM environment (DOMParser is not available). ' +
+        'Run it in the browser, or provide a DOM implementation such as jsdom.',
+    );
+  }
+}
 
 function parseXml(text: string): Document | null {
   if (!text) return null;
   try {
-    const doc = parser.parseFromString(text, 'application/xml');
+    const doc = getParser().parseFromString(text, 'application/xml');
     return doc.getElementsByTagName('parsererror').length > 0 ? null : doc;
   } catch {
     return null;
@@ -473,6 +496,8 @@ export async function importPptx(
   buffer: ArrayBuffer,
   options: ImportPptxOptions = {},
 ): Promise<Presentation> {
+  assertDomAvailable();
+
   const { default: JSZipCtor } = await import('jszip');
   const zip = await JSZipCtor.loadAsync(buffer);
 
