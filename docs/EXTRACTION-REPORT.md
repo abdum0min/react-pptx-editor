@@ -3,19 +3,25 @@
 Extraction of the presentation editor from `editor-soffia/` into the standalone
 project `react-pptx-editor/`.
 
-**Status:** complete and verified. TypeScript builds clean, 101 tests pass, the
-production build succeeds and the app serves and runs with no Soffia
-dependency of any kind.
+**Status:** extraction complete and verified; the package is built and
+release-hardened but **not published**. TypeScript builds clean, 128 tests pass,
+both builds succeed, `dist/index.js` imports in Node, and the app runs with no
+Soffia dependency of any kind.
+
+This report describes the extraction. Where the project has moved on since —
+the library build, the publish metadata, the SSR fix — the later sections say
+so; §12 and §13 are the current state, not the state at extraction time.
 
 | | |
 |---|---|
 | Source audited | `editor-soffia/src` — 172 files, 20,666 LOC |
-| New project | `react-pptx-editor/` — 54 files, 8,351 LOC |
-| Editor proper | 6,752 LOC in `src/editor/` |
-| Playground host | 331 LOC in `src/playground/` |
-| Tests | 1,268 LOC, 101 tests, 5 files |
+| New project | `react-pptx-editor/` — 73 files, 9,327 LOC in `src/` + `tests/` |
+| Editor proper | 6,918 LOC in `src/editor/` |
+| Playground host | 297 LOC in `src/playground/` |
+| Tests | 2,075 LOC, 128 tests, 8 files |
 | Runtime dependencies | 5 (`react`, `react-dom`, `zustand`, `pptxgenjs`, `jszip`) |
-| Production bundle | 271 kB editor (85 kB gzip); PPTX split into 95 kB + 273 kB lazy chunks |
+| Playground bundle | 272 kB editor (85 kB gzip); PPTX split into 96 kB + 273 kB lazy chunks |
+| Published package | 135 kB tarball, 8 files, ESM only |
 
 ---
 
@@ -61,7 +67,7 @@ directly unit-tested.
 
 ### Rendering
 
-`src/editor/renderer/` (588 LOC). React DOM, exactly as the original: a
+`src/editor/renderer/` (587 LOC). React DOM, exactly as the original: a
 fixed-size board CSS-scaled to fit, elements as absolutely-positioned divs with
 `translate3d(...) rotate(...)`. Text is a div that swaps to a `<textarea>`,
 shapes are inline SVG on a `0..100` viewBox, images are `<img>` with a
@@ -70,20 +76,20 @@ fallback tile. `SlideView` is shared by thumbnails, the presenter and previews
 
 ### Interactions
 
-`src/editor/interactions/` (334 LOC). `usePointerGesture` replaces three
+`src/editor/interactions/` (458 LOC). `usePointerGesture` replaces three
 hand-rolled `window.addEventListener('mousemove'|'mouseup')` blocks with one
 pointer-event loop using `setPointerCapture`, rAF coalescing and modifier-key
 replay — which also gives touch and pen support the original never had.
 
 ### UI
 
-`src/editor/ui/` (2,477 LOC). Toolbar, slide list with drag-reorder, insert
+`src/editor/ui/` (2,486 LOC). Toolbar, slide list with drag-reorder, insert
 tool strip, contextual element toolbar, context menu, fullscreen presenter, the
 canvas, plus `labels.ts`, `theme.ts`, `icons.tsx` and one scoped stylesheet.
 
 ### PPTX
 
-`src/editor/pptx/` (884 LOC). Both directions ported and de-coupled. The
+`src/editor/pptx/` (913 LOC). Both directions ported and de-coupled. The
 importer is a genuine OOXML parser — theme colours, placeholder geometry
 inherited from layout and master, EMU scaling, text runs, embedded pictures,
 simple autoshapes.
@@ -120,7 +126,7 @@ Google Fonts `@import`, the global CSS reset, and all hardcoded Uzbek strings.
 ```
 react-pptx-editor/
 ├── src/
-│   ├── editor/                     ← the extracted editor (6,752 LOC)
+│   ├── editor/                     ← the extracted editor (6,918 LOC)
 │   │   ├── model/                  types · defaults · factory · normalize
 │   │   ├── core/                   createEditor · document · history
 │   │   ├── geometry/               bounds · snap · transform
@@ -128,6 +134,7 @@ react-pptx-editor/
 │   │   ├── renderer/               SlideView · ElementView · SelectionFrame
 │   │   │   └── elements/           Text · Shape · Image
 │   │   ├── interactions/           usePointerGesture · useKeyboardShortcuts
+│   │   │                           scope
 │   │   ├── ui/                     PresentationEditor · SlideCanvas · SlideList
 │   │   │                           Toolbar · ToolStrip · ElementToolbar
 │   │   │                           ContextMenu · Presenter · labels · theme
@@ -137,13 +144,16 @@ react-pptx-editor/
 │   │   └── index.ts                the public surface
 │   ├── playground/                 demo host — localStorage, file I/O
 │   ├── App.tsx · main.tsx · index.css
-├── tests/                          5 files, 101 tests
+├── tests/                          8 files, 128 tests
+├── .github/workflows/ci.yml
 ├── docs/ARCHITECTURE.md
 └── README.md
 ```
 
 Dependencies point downward only. `model/` imports nothing. `core/` and
-`geometry/` import no React. `pptx/` is dynamically imported.
+`geometry/` import no React. `pptx/` is re-exported statically, with its two
+heavy dependencies (`pptxgenjs`, `jszip`) behind `await import(...)`; nothing in
+it touches the DOM at module scope, so the entry stays importable in Node.
 
 **No monorepo, no package split, no plugin system, no DI container, no event
 bus.** The directory layout draws the core / react / pptx line so the option
@@ -287,8 +297,12 @@ from runtime code — it only worked because Vite bundled it.
 - **jsdom has no layout engine**, so component tests stub `ResizeObserver` and
   cannot assert real pixel geometry. The rotation-aware resize and snapping
   maths are unit-tested directly instead; a browser-driven test would be
-  stronger.
-- **Not an NPM package yet** — see §12.
+  stronger. jsdom also cannot decode images, so the PPTX export tests cover
+  text, shapes, backgrounds and geometry, and assert image handling only
+  through the `onWarning` path.
+- **The editing surface is browser-only.** `createEditor()`, the model helpers
+  and the package entry itself run in Node; rendering and both PPTX directions
+  need DOM APIs.
 
 ---
 
@@ -296,10 +310,10 @@ from runtime code — it only worked because Vite bundled it.
 
 Carried in knowingly, none of it blocking:
 
-1. **`ui/` is 2,477 LOC of the 6,752** — the widest surface and the most likely
+1. **`ui/` is 2,486 LOC of the 6,918** — the widest surface and the most likely
    to be rewritten by a consumer. It is also the least tested (component tests
    cover wiring, not appearance).
-2. **`SlideCanvas.tsx` is ~470 LOC.** It holds four gesture wirings plus the
+2. **`SlideCanvas.tsx` is ~530 LOC.** It holds four gesture wirings plus the
    viewport. It is coherent, but it is the file that will grow next; the
    gesture logic could move into `useDrag`/`useResize`/`useRotate` hooks.
 3. **`updateElements` casts once** where it merges a partial `content` into a
@@ -311,35 +325,47 @@ Carried in knowingly, none of it blocking:
    as the original.
 6. **Theme tokens are duplicated** between `theme.ts` and the `:root` block in
    `styles.css`; they must be kept in sync by hand.
-7. **`npm audit` reports 2 high-severity advisories** in the transitive
-   dev-dependency tree (build tooling, not shipped code). Worth a look before
-   any publish.
+7. **`npm audit` reports a high-severity advisory** in `image-size`, a
+   transitive dependency of `pptxgenjs`. It does not reach a browser bundle —
+   `pptxgenjs` maps it to `false` in its `browser` field — and there is no
+   upstream fix. Detail in the README.
+8. **No lint step.** The project runs on `tsc --strict` alone; the two stale
+   `eslint-disable` comments left over from the source project have been
+   removed rather than left pointing at a linter that is not installed.
+9. **`version` is written but never read.** There is still no migration chain,
+   so the first breaking schema change has no upgrade path.
 
 ---
 
 ## 12. NPM Readiness
 
-**Ready:**
+Current as of `0.1.0`, unpublished.
 
-- `src/editor/index.ts` is a deliberate public surface; internals (gesture
-  hooks, `SelectionFrame`, snap internals, the store instance) are not exported.
-- Instance-based state — multiple editors on one page work, and there is a
-  regression test for it.
-- No global CSS, no `body` styling, no webfont fetch, no `window.location`
-  reads, no network, no icon dependency.
-- Full TypeScript, `strict: true`, no `any` in the public API.
-- Configurable theme, labels, tools, assets, callbacks, slide size.
-- PPTX already isolated and lazily imported.
+**Done since the extraction:**
 
-**Not ready:**
+- Library build — `tsup`, ESM, an `exports` map, `dist/index.d.ts`, sourcemaps.
+- `react` / `react-dom` moved to `peerDependencies` (`^18.2.0 || ^19.0.0`).
+- `sideEffects: ["**/*.css"]`, and the stylesheet is an opt-in
+  `react-pptx-editor/styles.css` entry rather than an import side effect.
+- Package metadata: `repository`, `homepage`, `bugs`, `author`, `license`,
+  `engines`, `files`.
+- **SSR safety.** The entry no longer touches the DOM at module scope, and
+  `npm run smoke` imports the built `dist/index.js` in Node to keep it so.
+- **Input scoping.** Two editors on a page no longer answer each other's
+  keyboard and paste events.
+- CI on Node 20 and 22: typecheck, tests, both builds, the Node import smoke
+  test and `npm pack --dry-run`.
+- PPTX has tests in both directions plus a round-trip.
+- A `CHANGELOG.md`.
 
-- No library build (needs `tsup`, an `exports` map, ESM+CJS, `.d.ts`).
-- `react` / `react-dom` are dependencies, not `peerDependencies`.
-- No `sideEffects: false`; the CSS import in `PresentationEditor.tsx` needs to
-  become an opt-in `styles.css` entry point.
-- No versioning, changelog or release process.
-- No document migration chain — `version` exists but nothing consumes it yet.
-- Package name unclaimed on npm.
+**Still open before publishing:**
+
+- The package name is unclaimed on npm — nothing is reserved.
+- No document migration chain; `version` is written but never consumed.
+- No browser-driven test, so real pixel geometry and image export are unproven
+  outside manual use in the playground.
+- No release automation — publishing is a manual `npm publish`, gated by
+  `prepublishOnly` (typecheck, tests, library build, smoke test).
 
 ---
 
@@ -362,20 +388,22 @@ Two things it will likely surface, both worth knowing early:
 - `metadata.generated` no longer drives anything, so Soffia's theme-reskin
   merge (`setTemplate`) has no equivalent here yet.
 
-After that gate passes, the ordering is: (1) library build config and
-`peerDependencies`, (2) grouping, since it is the largest model change still
-outstanding and is easier before external consumers pin the schema, (3) publish
-`0.1.0`.
+The library build and `peerDependencies` step from the original ordering is
+done. What remains, in order: (1) the real-deck diff above, (2) grouping, since
+it is the largest model change still outstanding and is easier before external
+consumers pin the schema, (3) publish `0.1.0`.
 
 ---
 
 ## Verification
 
 ```
-npx tsc -b        → clean
-npx vitest run    → 5 files, 101 tests, all passing
-npm run build     → 271 kB editor / 95 kB jszip / 273 kB pptxgen (separate chunks)
-vite preview      → HTTP 200, app renders
+npm run typecheck   → clean
+npm test            → 8 files, 128 tests, all passing
+npm run build       → 272 kB editor / 96 kB jszip / 273 kB pptxgen (separate chunks)
+npm run build:lib   → dist/index.js 139 kB, dist/index.d.ts 28 kB, dist/styles.css 8 kB
+npm run smoke       → dist/index.js imports in Node
+npm pack --dry-run  → 8 files, 135 kB tarball
 ```
 
 Definition-of-done checklist from the brief: standalone project ✓, runs
@@ -384,5 +412,6 @@ slides ✓, elements ✓, selection ✓, drag ✓, resize ✓, rotate ✓, undo/
 JSON save/load ✓, PPTX ✓, TypeScript builds ✓, tests pass ✓, README ✓,
 architecture documented ✓, no unnecessary monorepo ✓.
 
-Not done: no git commits were made — the parent directory is not a git
-repository, and initialising one was outside what the brief asked for.
+The project is now a git repository with its history committed, and CI runs the
+verification above on every push and pull request. Nothing has been published to
+npm.
