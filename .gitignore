@@ -1,6 +1,8 @@
 node_modules
 dist
+dist-playground
 dist-ssr
+*.tgz
 *.local
 .DS_Store
 .vite
