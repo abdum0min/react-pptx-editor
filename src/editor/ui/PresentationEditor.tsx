@@ -14,7 +14,12 @@ import { SlideCanvas } from './SlideCanvas';
 import { SlideList } from './SlideList';
 import { ToolStrip } from './ToolStrip';
 import { Toolbar } from './Toolbar';
-import './styles.css';
+
+// The stylesheet is deliberately NOT imported here. A library that injects
+// global CSS as a side effect of importing a component gives its consumer no
+// way to opt out or to control ordering. Import it explicitly instead:
+//
+//   import 'react-pptx-editor/styles.css';
 
 export interface PresentationEditorProps
   extends Pick<EditorProviderProps, 'value' | 'defaultValue' | 'onChange' | 'editorRef' | 'historyLimit' | 'historyCoalesceMs'> {
