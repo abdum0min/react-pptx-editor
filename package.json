@@ -1,23 +1,52 @@
 {
   "name": "react-pptx-editor",
-  "private": true,
   "version": "0.1.0",
+  "description": "A standalone React presentation editor — slides, text, shapes and images on a scalable canvas, with drag/resize/rotate, snapping, undo/redo, JSON persistence and PPTX import/export.",
+  "license": "MIT",
   "type": "module",
-  "description": "Standalone React presentation editor extracted from the Soffia AI editor.",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "keywords": [
+    "react",
+    "presentation",
+    "editor",
+    "slides",
+    "pptx",
+    "powerpoint",
+    "canvas",
+    "wysiwyg",
+    "slide-editor"
+  ],
+  "files": [
+    "dist"
+  ],
+  "types": "./dist/index.d.ts",
+  "module": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
+    "build:lib": "tsup",
     "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false && tsc -b",
+    "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "tsc -b"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build:lib"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0",
+    "react-dom": "^18.2.0 || ^19.0.0"
   },
   "dependencies": {
     "jszip": "^3.10.1",
     "pptxgenjs": "^4.0.1",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
@@ -26,8 +55,14 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "jsdom": "^28.0.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "tsup": "^8.5.1",
     "typescript": "~5.9.3",
     "vite": "^8.0.1",
     "vitest": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
