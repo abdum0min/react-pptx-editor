@@ -1,23 +1,115 @@
 # react-pptx-editor
 
-A standalone React presentation editor — slides, text, shapes and images on a
-fixed-size canvas, with drag/resize/rotate, snapping, undo/redo, JSON
-persistence and PPTX import/export.
+A standalone React presentation editor: slides, text, shapes and images on a
+scalable canvas, with drag/resize/rotate, snapping, undo/redo, JSON persistence
+and PPTX import/export.
 
-Extracted from the presentation editor inside the Soffia AI product. It has no
-backend, no authentication, no AI, and no dependency on the application it came
-from.
+No backend, no authentication, no AI. You give it a presentation object and it
+gives you edits back.
 
+```bash
+npm install react-pptx-editor
 ```
-npm install
-npm run dev       # playground at http://localhost:5173
-npm test          # 101 tests
-npm run build     # typecheck + production build
+
+React 18.2+ or 19 is a peer dependency.
+
+---
+
+## Usage
+
+```tsx
+import { useState } from 'react';
+import { PresentationEditor, createEmptyPresentation, type Presentation } from 'react-pptx-editor';
+import 'react-pptx-editor/styles.css';
+
+export function App() {
+  const [doc, setDoc] = useState<Presentation>(() => createEmptyPresentation());
+
+  return <PresentationEditor value={doc} onChange={setDoc} />;
+}
+```
+
+The stylesheet is a separate entry point and is never injected automatically —
+import it once, wherever you import your other CSS.
+
+`value` is a *synchronising* prop rather than a strictly-controlled one: the
+editor owns its internal state and reloads only when `value`'s identity changes
+to something it did not itself emit. That keeps drag commits off your render
+path. For uncontrolled use, pass `defaultValue` instead.
+
+### Props
+
+```tsx
+<PresentationEditor
+  value={doc}                          // or defaultValue
+  onChange={setDoc}                    // fires per committed mutation, not per frame
+  editorRef={ref}                      // imperative handle, see below
+  theme={{ accent: '#7C3AED' }}
+  labels={{ addSlide: 'Neue Folie' }}
+  assets={{ upload: uploadToS3 }}
+  onError={(e) => toast(e.message)}
+  toolbarActions={<MySaveButton />}    // extra controls on the right of the toolbar
+  showSlideList={false}                // also showToolbar, showToolStrip, showElementToolbar
+/>
+```
+
+### Imperative access
+
+```tsx
+const editorRef = useRef<Editor | null>(null);
+
+<PresentationEditor defaultValue={doc} editorRef={editorRef} />;
+
+editorRef.current?.addSlide();
+editorRef.current?.undo();
+const json = editorRef.current?.serialize(true);
+```
+
+### Composing your own chrome
+
+Every part is exported separately.
+
+```tsx
+import { EditorProvider, SlideCanvas, SlideList, ElementToolbar, useEditor } from 'react-pptx-editor';
+
+<EditorProvider defaultValue={doc} onChange={save}>
+  <MyToolbar />          {/* useEditor() gives the full command surface */}
+  <SlideList />
+  <SlideCanvas />
+  <ElementToolbar />
+</EditorProvider>
+```
+
+Hooks: `useEditor`, `useEditorState`, `usePresentation`, `useSlides`,
+`useSlide`, `useCurrentSlide`, `useCurrentSlideId`, `useSlideSize`,
+`useSelectedIds`, `useSelectedElements`, `useSingleSelection`, `useHistory`,
+`useZoom`, `useTool`, `useIsDirty`.
+
+### Headless
+
+`createEditor()` has no React dependency and runs in Node — useful for
+server-side validation, batch edits or generating decks.
+
+```ts
+import { createEditor, createTextElement } from 'react-pptx-editor';
+
+const editor = createEditor({ initial: json });
+
+editor.addSlide();
+editor.addElement(createTextElement({ text: 'Hello' }, { x: 100, y: 100, width: 800, height: 120 }));
+
+editor.transaction('layout', () => {          // one undo step for the whole batch
+  editor.align(ids, 'center-x');
+  editor.distribute(ids, 'y');
+});
+
+editor.undo();
+const out = editor.serialize(true);
 ```
 
 ---
 
-## What it does
+## Capabilities
 
 | Area | Supported |
 |---|---|
@@ -34,85 +126,26 @@ npm run build     # typecheck + production build
 | Text | inline editing, font, size, colour, weight, style, decoration, alignment |
 | View | fit-to-container plus manual zoom (10%–800%) |
 | Playback | fullscreen presenter with keyboard and swipe navigation |
-| Persistence | `onChange` → your storage; JSON serialize / parse / validate |
-| Interchange | PPTX export, PPTX import |
+| Interchange | JSON, PPTX export, PPTX import |
 
-Not supported: grouping, rich text (per-run styling inside one text box),
-tables, charts, speaker notes, and real-time collaboration. See
-[Known limitations](#known-limitations).
+### Keyboard
 
----
-
-## Usage
-
-### The whole editor
-
-```tsx
-import { PresentationEditor, type Presentation } from './editor';
-
-function App() {
-  const [doc, setDoc] = useState<Presentation>(loadFromSomewhere);
-
-  return (
-    <PresentationEditor
-      value={doc}
-      onChange={setDoc}
-      theme={{ accent: '#7C3AED' }}
-      assets={{ upload: (file) => uploadToS3(file) }}
-      onError={(e) => toast(e.message)}
-    />
-  );
-}
-```
-
-`value` is a *synchronising* prop, not a strictly-controlled one: the editor
-owns its internal state and reloads only when `value`'s identity changes to
-something it did not itself emit. This is how CodeMirror and Lexical handle the
-same problem, and it keeps drag commits off the host's render path. For
-uncontrolled use, pass `defaultValue` instead.
-
-### Composing your own chrome
-
-Every part is exported separately.
-
-```tsx
-import { EditorProvider, SlideCanvas, SlideList, ElementToolbar, useEditor } from './editor';
-
-<EditorProvider defaultValue={doc} onChange={save}>
-  <MyOwnToolbar />          {/* useEditor() gives you the full command surface */}
-  <SlideList />
-  <SlideCanvas />
-  <ElementToolbar />
-</EditorProvider>
-```
-
-### Headless
-
-`createEditor()` has no React dependency, so it runs in Node — useful for
-server-side validation, batch edits or generating decks.
-
-```ts
-import { createEditor, createTextElement } from './editor';
-
-const editor = createEditor({ initial: json });
-
-editor.addSlide();
-editor.addElement(createTextElement({ text: 'Hello' }, { x: 100, y: 100, width: 800, height: 120 }));
-
-editor.transaction('layout', () => {         // one undo step for the whole batch
-  editor.align(ids, 'center-x');
-  editor.distribute(ids, 'y');
-});
-
-editor.undo();
-const json2 = editor.serialize(true);
-```
+| | |
+|---|---|
+| `Ctrl/⌘ Z` · `Ctrl/⌘ Shift Z` · `Ctrl/⌘ Y` | undo · redo · redo |
+| `Ctrl/⌘ C` · `X` · `V` · `D` | copy · cut · paste · duplicate |
+| `Ctrl/⌘ A` | select all on the current slide |
+| `Delete` · `Backspace` | delete selection |
+| `Escape` | clear selection, or cancel the gesture in flight |
+| Arrows · `Shift`+arrows | nudge 1 · nudge 10 |
+| `Ctrl/⌘ ]` · `[` (+`Shift`) | forward · backward (front · back) |
+| `Ctrl/⌘ +` · `-` · `0` | zoom in · out · reset |
 
 ---
 
 ## The document model
 
-Plain JSON. No classes, no cycles, no framework objects.
+Plain JSON — no classes, no cycles, no framework objects.
 
 ```ts
 Presentation {
@@ -133,41 +166,27 @@ Slide {
 }
 
 SlideElement = TextElement | ImageElement | ShapeElement
-// each carries:
-//   id, x, y, width, height   — top-left origin, slide units
-//   rotation                  — degrees clockwise about the centre
-//   zIndex                    — paint order (dense, 0..n-1)
-//   locked?                   — rendered but not selectable
-//   content                   — type-specific, see below
-//   metadata?
+// id, x, y, width, height   — top-left origin, slide units
+// rotation                  — degrees clockwise about the centre
+// zIndex                    — paint order (dense, 0..n-1)
+// locked?                   — rendered but not selectable
+// content                   — type-specific
+// metadata?
 ```
 
-`SlideElement` is a discriminated union on `type`, so `element.content` narrows
-without a cast:
+`SlideElement` is a discriminated union on `type`, so `content` narrows without
+a cast:
 
 ```ts
-if (element.type === 'text') element.content.fontSize;   // TextContent
-if (element.type === 'shape') element.content.fillColor; // ShapeContent
+if (element.type === 'text') element.content.fontSize;
+if (element.type === 'shape') element.content.fillColor;
 ```
 
-Elements are a **flat array per slide** — there is no grouping or nesting.
-
-### Loading anything
-
-`normalizePresentation(unknown)` never throws. It fills defaults, drops
-unknown element types, repairs duplicate IDs, clamps invalid numbers and
-guarantees at least one slide.
-
-```ts
-const doc = normalizePresentation(whateverCameBack);
-
-const issues = validatePresentation(raw);   // report without loading
-// [{ path: 'slides[0].elements[2]', message: 'unknown element type "video"' }]
-```
+Elements are a flat array per slide — there is no grouping or nesting.
 
 ---
 
-## Persistence
+## JSON persistence
 
 The editor never talks to a backend. It hands you the document; where it goes
 is your decision.
@@ -176,22 +195,32 @@ is your decision.
 <PresentationEditor
   value={doc}
   onChange={(next) => {
-    setDoc(next);            // fires once per committed mutation, not per frame
-    debouncedSave(next);     // localStorage, IndexedDB, REST, Supabase, S3…
+    setDoc(next);
+    debouncedSave(next);        // localStorage, IndexedDB, REST, Supabase, S3…
   }}
 />
 ```
 
-Helpers: `serializePresentation(doc, pretty?)`, `parsePresentation(json)`,
-`clonePresentation(doc)`. The playground in `src/playground/` shows a complete
-debounced autosave against `localStorage` in about 20 lines.
+Helpers:
+
+```ts
+serializePresentation(doc, pretty?)   // → string
+parsePresentation(json)               // → Presentation
+normalizePresentation(unknown)        // never throws; repairs and fills defaults
+validatePresentation(unknown)         // → ValidationIssue[]  (report without loading)
+clonePresentation(doc)
+```
+
+`normalizePresentation` is the load-time boundary: it fills defaults, drops
+unknown element types, repairs duplicate IDs, clamps invalid numbers and
+guarantees at least one slide. Anything can be handed to it safely.
 
 ---
 
 ## Assets
 
-Image upload belongs to the application. Leave `assets` undefined and images
-become `data:` URIs (fine for a demo, bad for real documents). Provide a
+Image upload belongs to your application. Leave `assets` undefined and images
+become `data:` URIs — fine for a demo, bad for real documents. Provide a
 handler and you get URLs instead.
 
 ```ts
@@ -207,129 +236,84 @@ const assets: AssetHandler = {
 ```
 
 Without `fetch`, cross-origin images that fail CORS are silently absent from
-exported decks. That was a real defect in the source editor; overriding it is
-a two-line fix.
+exported decks.
 
 ---
 
 ## PPTX
 
 ```ts
-import { exportToPptx, importPptx, downloadBlob } from './editor';
+import { exportToPptx, importPptx, downloadBlob } from 'react-pptx-editor';
 
 const blob = await exportToPptx(doc, { assets, onWarning: console.warn });
 downloadBlob(blob, `${doc.title}.pptx`);
 
 const imported = await importPptx(await file.arrayBuffer(), { title: file.name });
-editor.load(imported);
+editorRef.current?.load(imported);
 ```
 
 `pptxgenjs` and `jszip` are dynamically imported, so an app that never touches
-PPTX does not download them — the production build puts them in separate
-chunks (95 kB and 272 kB) away from the 271 kB editor chunk.
+PPTX does not download them — your bundler puts them in separate lazy chunks.
 
-**Import** is a real OOXML parser: it reads slide dimensions, theme colours,
-placeholder geometry inherited from the layout and master, text runs with
-font/size/weight/colour/alignment, pictures (embedded as data URIs) and simple
-autoshapes. It does **not** read groups, tables, charts, SmartArt, gradients,
-transitions or animations. The deck's own aspect ratio is preserved.
+**Import** reads slide dimensions, theme colours, placeholder geometry
+inherited from the layout and master, text runs with font/size/weight/colour/
+alignment, pictures (embedded as data URIs) and simple autoshapes. It does
+**not** read groups, tables, charts, SmartArt, gradients, transitions or
+animations. The deck's own aspect ratio is preserved.
 
 **Export** writes text, shapes, images and slide backgrounds with position,
 size, rotation and opacity. Text formatting is per-element, matching the model.
 
 ---
 
-## Keyboard
-
-| | |
-|---|---|
-| `Ctrl/⌘ Z` · `Ctrl/⌘ Shift Z` · `Ctrl/⌘ Y` | undo · redo · redo |
-| `Ctrl/⌘ C` · `X` · `V` · `D` | copy · cut · paste · duplicate |
-| `Ctrl/⌘ A` | select all on the current slide |
-| `Delete` · `Backspace` | delete selection |
-| `Escape` | clear selection (or cancel the gesture in flight) |
-| Arrows · `Shift`+arrows | nudge 1 · nudge 10 |
-| `Ctrl/⌘ ]` · `[` (+`Shift`) | forward · backward (front · back) |
-| `Ctrl/⌘ +` · `-` · `0` | zoom in · out · reset |
-
-During a gesture: `Shift` constrains (axis / aspect / 15°), `Alt` resizes from
-the centre, `Escape` cancels.
-
----
-
-## Architecture
-
-```
-src/editor/
-  model/         types · defaults · factory · normalize      no dependencies
-  core/          createEditor · document · history           no React
-  geometry/      bounds · snap · transform                   pure functions
-  react/         EditorProvider · hooks · context            React bindings
-  renderer/      SlideView · ElementView · SelectionFrame · Guides
-  interactions/  usePointerGesture · useKeyboardShortcuts
-  ui/            PresentationEditor · SlideCanvas · SlideList · toolbars
-  pptx/          import · export                             lazy-loaded
-  assets/        AssetHandler
-  index.ts       the public surface
-
-src/playground/  the demo host — localStorage, file import/export
-```
-
-Rendering is **React DOM**, not canvas: a fixed-size board is CSS-scaled to
-fit, and every element is an absolutely-positioned `<div>` with a
-`translate3d(...) rotate(...)` transform. That gives real text editing, real
-accessibility and no font atlas. Thumbnails and the presenter reuse the same
-`SlideView` at a different scale.
-
-State is split three ways and only the first is undoable:
-
-- **document** — `presentation`; the only slice history snapshots
-- **editor UI** — selection, current slide, zoom, tool
-- **transient** — the in-flight drag/resize/rotate, held in the canvas and
-  never written to the store until the gesture ends
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detail, including what
-changed relative to the source editor and why.
-
----
-
-## Known limitations
+## Limitations
 
 - **No grouping.** Elements are flat; multi-selection is a transient ID list.
-  Adding it means a `group` element type and recursive transforms.
-- **No rich text.** Formatting is per-element. Mixed styling inside one text
-  box is not representable, and PPTX import collapses a shape's runs to the
-  first styled one.
+- **No rich text.** Formatting is per-element; mixed styling inside one text box
+  is not representable, and PPTX import collapses a shape's runs to the first
+  styled one.
 - **Text boxes do not auto-size** to their content.
-- **PPTX round-trip is lossy** in both directions — see the PPTX section.
+- **PPTX round-trip is lossy** in both directions.
 - **Slide thumbnails render live DOM.** Fine to roughly 50 slides; beyond that
   they want memoising or rasterising.
-- **No accessible keyboard path for element manipulation.** Shortcuts work, but
-  reaching an element without a pointer is not yet possible.
-- **Not published as a package.** `src/editor/` is written to a package
-  boundary and `index.ts` is its public surface, but there is no build config,
-  no `exports` map and no versioning yet.
+- **No accessible keyboard path** for reaching an element without a pointer.
+  Shortcuts work; discovery does not.
+- **No PNG or PDF export.**
+- **Browser only.** `createEditor()` and the model helpers run in Node, but the
+  components, PPTX import and PPTX export all require DOM APIs.
+
+### Known advisory
+
+`npm audit` reports a high-severity DoS advisory in `image-size`, a transitive
+dependency of `pptxgenjs`. It does not affect browser consumers: `pptxgenjs`
+maps `image-size` to `false` in its `browser` field, so the code is stubbed out
+and never reaches a browser bundle (verified against the built output). There is
+no upstream fix available yet — `pptxgenjs@4.0.1` is the latest release, and the
+advisory covers all published `image-size` versions.
 
 ---
 
-## Provenance
+## Development
 
-Extracted from `editor-soffia/`. The audit that preceded this work is at
-`docs/PRESENTATION-EDITOR-AUDIT.md` in the parent repository.
+```bash
+npm install
+npm run dev          # playground at http://localhost:5173
+npm test             # 101 tests
+npm run typecheck
+npm run build        # playground bundle → dist-playground/
+npm run build:lib    # library bundle    → dist/
+```
 
-Behaviour was preserved except where the original was demonstrably wrong. Fixed
-during extraction:
+The playground under `src/playground/` consumes the editor source directly and
+is the primary manual test environment. The library lives under `src/editor/`,
+with `src/editor/index.ts` as its intentional public boundary — anything not
+exported there (gesture internals, the selection frame, geometry helpers, the
+store instance) is implementation and may change without a major version.
 
-- the canvas scale was recovered by parsing `getComputedStyle` off the wrong
-  DOM node and always resolved to `1`, so drag and resize never corrected for
-  zoom;
-- snap targets used stale `1420`/`790` constants against a 1920×1080 canvas;
-- multi-element drag wrote to the store every frame and then snapshotted the
-  already-moved state, so undo did nothing;
-- resize ignored rotation;
-- `Ctrl+Z` / `Ctrl+Y` were never bound — undo was button-only;
-- title edits were never recorded in history;
-- there was no save path at all: `saveJson()` existed with zero callers while
-  the UI displayed a permanent "Saving…" spinner;
-- PPTX export dropped text rotation and exported quiz slides blank;
-- `zIndex: 0` was discarded by a `||` truthiness check.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the internals.
+
+---
+
+## License
+
+MIT
