@@ -1,4 +1,4 @@
-import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 
 export interface GestureContext {
   /** Pointer delta since gesture start, in CSS pixels. */
@@ -42,6 +42,21 @@ export function usePointerGesture(scale: number, handlers: GestureHandlers) {
   scaleRef.current = scale;
 
   const active = useRef(false);
+
+  /**
+   * Teardown for the gesture in flight, so unmounting mid-drag does not leave
+   * five window listeners and a queued animation frame behind. It detaches
+   * only — `onEnd` belongs to a component that no longer exists.
+   */
+  const teardownRef = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      teardownRef.current?.();
+      teardownRef.current = null;
+    },
+    [],
+  );
 
   return useCallback((e: ReactPointerEvent) => {
     // Primary button only — right-click opens the context menu instead.
@@ -120,9 +135,10 @@ export function usePointerGesture(scale: number, handlers: GestureHandlers) {
       handlersRef.current.onMove(latest);
     };
 
-    const finish = (cancelled: boolean) => {
-      if (!active.current) return;
+    const detach = () => {
+      if (!active.current) return false;
       active.current = false;
+      teardownRef.current = null;
 
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onMove);
@@ -136,7 +152,11 @@ export function usePointerGesture(scale: number, handlers: GestureHandlers) {
       } catch {
         /* already released */
       }
+      return true;
+    };
 
+    const finish = (cancelled: boolean) => {
+      if (!detach()) return;
       handlersRef.current.onEnd(latest, cancelled);
     };
 
@@ -151,5 +171,6 @@ export function usePointerGesture(scale: number, handlers: GestureHandlers) {
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
+    teardownRef.current = detach;
   }, []);
 }
