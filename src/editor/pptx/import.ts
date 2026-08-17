@@ -33,8 +33,12 @@ import type {
 
 export interface ImportPptxOptions {
   title?: string;
-  /** Target canvas. Width is honoured; height follows the deck's ratio. */
-  slideSize?: Size;
+  /**
+   * Target canvas. Both dimensions are honoured when given; omit `height` and
+   * it follows the deck's own aspect ratio. Omit `slideSize` entirely and the
+   * size comes from the deck's `p:sldSz`.
+   */
+  slideSize?: { width: number; height?: number };
   onWarning?: (message: string) => void;
 }
 
