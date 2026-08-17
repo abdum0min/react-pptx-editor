@@ -49,8 +49,9 @@ export function EditorProvider({
           onChangeRef.current?.(presentation);
         },
       }),
-    // Deliberately built once: `value` is applied by the sync effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Deliberately built once, with no dependencies: `value` and `defaultValue`
+    // are read for the initial document only, and `value` changes are applied
+    // by the sync effect below rather than by rebuilding the editor.
     [],
   );
 

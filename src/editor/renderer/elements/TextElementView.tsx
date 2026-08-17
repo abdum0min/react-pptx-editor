@@ -34,9 +34,8 @@ function TextElementViewImpl({
     if (!node) return;
     node.focus();
     node.setSelectionRange(node.value.length, node.value.length);
-    // Only when editing starts — re-running on every keystroke would fight
-    // the caret.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Deliberately keyed on `editing` alone: `content.text` is read but not a
+    // dependency, because re-running on every keystroke would fight the caret.
   }, [editing]);
 
   const style: CSSProperties = {
