@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EditorProvider, type EditorProviderProps } from '../react/EditorProvider';
 import { useEditor } from '../react/hooks';
 import { useKeyboardShortcuts } from '../interactions/useKeyboardShortcuts';
+import { isScopeActive } from '../interactions/scope';
 import { readFileAsDataUrl, type AssetHandler } from '../assets/assets';
 import { centeredRect, createImageElement, relativeSize } from '../model/factory';
 import type { EditorLabels } from './labels';
@@ -59,7 +60,8 @@ function EditorShell({
   const [menu, setMenu] = useState<ContextMenuTarget | null>(null);
   const [presenting, setPresenting] = useState(false);
 
-  useKeyboardShortcuts(editor, { enabled: !presenting });
+  // `scope` keeps two editors on one page from answering each other's keys.
+  useKeyboardShortcuts(editor, { enabled: !presenting, scope: rootRef });
 
   // Paste an image straight onto the canvas. Ported from the original's global
   // paste handler, minus the URL / HTML-fragment branches whose data ended up
@@ -70,6 +72,8 @@ function EditorShell({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return;
       }
+      // Same scoping as the shortcuts: only the active editor takes the image.
+      if (!isScopeActive(rootRef.current)) return;
       const file = Array.from(e.clipboardData?.items ?? [])
         .find((item) => item.type.startsWith('image/'))
         ?.getAsFile();

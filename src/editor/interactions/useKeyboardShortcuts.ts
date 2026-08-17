@@ -1,11 +1,20 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
 
 import type { Editor } from '../core/createEditor';
+import { isScopeActive, registerScope } from './scope';
 
 export interface ShortcutOptions {
   /** Slide units moved per arrow press. Shift multiplies by 10. */
   nudge?: number;
   enabled?: boolean;
+  /**
+   * Root element of this editor. Pass it when more than one editor can be on
+   * the page: shortcuts then only fire for the instance the user last
+   * interacted with. Omitted, the handler is global — which is fine for a
+   * single editor and is what `<PresentationEditor />` used to do for all of
+   * them.
+   */
+  scope?: RefObject<HTMLElement | null>;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -23,13 +32,23 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * clear the selection.
  */
 export function useKeyboardShortcuts(editor: Editor, options: ShortcutOptions = {}) {
-  const { nudge = 1, enabled = true } = options;
+  const { nudge = 1, enabled = true, scope } = options;
+
+  // Registration is independent of `enabled`: an editor that is presenting (and
+  // so has its shortcuts off) is still a scope, otherwise the *other* editor on
+  // the page would see itself as the only one and claim every key.
+  useEffect(() => {
+    const root = scope?.current;
+    if (!root) return;
+    return registerScope(root);
+  }, [scope]);
 
   useEffect(() => {
     if (!enabled) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
+      if (scope && !isScopeActive(scope.current)) return;
 
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
@@ -124,5 +143,5 @@ export function useKeyboardShortcuts(editor: Editor, options: ShortcutOptions = 
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editor, nudge, enabled]);
+  }, [editor, nudge, enabled, scope]);
 }
