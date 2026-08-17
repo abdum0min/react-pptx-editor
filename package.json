@@ -28,7 +28,8 @@
     "slide-editor"
   ],
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "types": "./dist/index.d.ts",
   "module": "./dist/index.js",
