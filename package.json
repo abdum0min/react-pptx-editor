@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "A standalone React presentation editor — slides, text, shapes and images on a scalable canvas, with drag/resize/rotate, snapping, undo/redo, JSON persistence and PPTX import/export.",
   "license": "MIT",
+  "author": "Abdumomin (https://github.com/abdum0min)",
+  "homepage": "https://github.com/abdum0min/react-pptx-editor#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abdum0min/react-pptx-editor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/abdum0min/react-pptx-editor/issues"
+  },
   "type": "module",
   "sideEffects": [
     "**/*.css"
